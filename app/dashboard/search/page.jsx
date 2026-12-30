@@ -92,10 +92,18 @@ export default function SearchPage() {
     setHasSearched(false);
   };
 
-  const handleTrackAwb = async (awbNumber) => {
+  const handleTrackAwb = async (awbNumber, courierPartner = '', consignmentId = '') => {
     setSelectedAwb(awbNumber);
     setIsTrackModalOpen(true);
-    await track(awbNumber);
+    const res = await track(awbNumber, courierPartner, consignmentId);
+    if (res?.statusUpdated && res?.syncedStatus && consignmentId) {
+      setResults((prev) =>
+        prev.map((row) =>
+          row.id === consignmentId ? { ...row, deliveryStatus: res.syncedStatus } : row
+        )
+      );
+      toast(`Status updated to ${res.syncedStatus}`, 'success');
+    }
   };
 
   const handleEdit = (id) => {
@@ -232,7 +240,7 @@ export default function SearchPage() {
                       <td className="px-6 py-4 text-center whitespace-nowrap">
                         <div className="inline-flex items-center gap-2">
                           <button
-                            onClick={() => handleTrackAwb(item.awbNumber)}
+                            onClick={() => handleTrackAwb(item.awbNumber, item.courierPartner, item.id)}
                             className="p-1.5 rounded text-fe-gray hover:text-fe-teal hover:bg-fe-bg focus:outline-none"
                             title="Live Track"
                             aria-label={`Track consignment ${item.sno}`}

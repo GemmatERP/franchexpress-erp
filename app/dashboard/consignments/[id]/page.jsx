@@ -41,8 +41,11 @@ export default function ConsignmentDetailPage({ params }) {
     try {
       const data = await getConsignment(id);
       setConsignment(data);
-      if (data && data.awbNumber) {
-        await track(data.awbNumber);
+      if (data && data.awbNumber && String(data.courierPartner || '').trim().toLowerCase() !== 'india post') {
+        const res = await track(data.awbNumber, data.courierPartner, data.id);
+        if (res?.statusUpdated && res?.syncedStatus) {
+          setConsignment((prev) => (prev ? { ...prev, deliveryStatus: res.syncedStatus } : prev));
+        }
       }
     } catch (err) {
       toast('Failed to load consignment details: ' + err.message, 'error');

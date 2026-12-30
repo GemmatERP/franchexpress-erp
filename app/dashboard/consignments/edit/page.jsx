@@ -77,9 +77,14 @@ export default function EditConsignmentPage() {
         if (formatted.deliveredDate) formatted.deliveredDate = formatDateForInput(formatted.deliveredDate);
         setFormData(formatted);
 
-        // Pre-fetch tracking for the AWB
-        if (data.awbNumber) {
-          track(data.awbNumber);
+        // Pre-fetch tracking for the AWB and reflect any live status update (skip India Post)
+        if (data.awbNumber && String(data.courierPartner || '').trim().toLowerCase() !== 'india post') {
+          track(data.awbNumber, data.courierPartner, data.id).then((res) => {
+            if (res?.statusUpdated && res?.syncedStatus) {
+              setConsignment((prev) => (prev ? { ...prev, deliveryStatus: res.syncedStatus } : prev));
+              setFormData((prev) => (prev ? { ...prev, deliveryStatus: res.syncedStatus } : prev));
+            }
+          });
         }
 
         // Clear the context AFTER reading it (prevent stale state on re-navigation)
@@ -201,22 +206,27 @@ export default function EditConsignmentPage() {
       toast(`Consignment ${consignment?.sno} updated successfully`, 'success');
       setIsDirty(false);
 
-      // Trigger status notification
-      try {
-        await fetch('/api/notify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            consignorPhone: consignment?.consignorPhone,
-            consigneePhone: consignment?.consigneePhone,
-            awbNumber: consignment?.awbNumber,
-            consigneeName: consignment?.consigneeName,
-            consignorName: consignment?.consignorName,
-            deliveryStatus: formData.deliveryStatus,
-          }),
-        });
-      } catch (_) {
-        // Non-blocking
+      // Trigger status notification ONLY if deliveryStatus actually changed (and skip India Post)
+      const activePartner = formData.courierPartner || consignment?.courierPartner || '';
+      const statusChanged = formData.deliveryStatus !== consignment?.deliveryStatus;
+      if (statusChanged && String(activePartner).trim().toLowerCase() !== 'india post') {
+        try {
+          await fetch('/api/notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              consignorPhone: consignment?.consignorPhone,
+              consigneePhone: consignment?.consigneePhone,
+              awbNumber: consignment?.awbNumber,
+              consigneeName: consignment?.consigneeName,
+              consignorName: consignment?.consignorName,
+              deliveryStatus: formData.deliveryStatus,
+              courierPartner: activePartner,
+            }),
+          });
+        } catch (_) {
+          // Non-blocking
+        }
       }
 
       router.push(`/dashboard/consignments/${consignment?.id}`);

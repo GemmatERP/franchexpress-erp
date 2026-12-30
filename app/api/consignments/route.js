@@ -245,9 +245,13 @@ export async function POST(req) {
     const docRef = await adminDb.collection('consignments').add(docData);
 
     // If cash is collected, automatically create a Credit (CR) entry in the cash/expense ledger
+    const totalChargeable = (body.chargeableAmount !== undefined && body.chargeableAmount !== null && Number(body.chargeableAmount) > 0)
+      ? Number(body.chargeableAmount)
+      : ((Number(body.amount) || 0) + (Number(body.coverCharges) || 0));
+
     let cashPaid = 0;
     if (body.paymentMode === 'CASH') {
-      cashPaid = Number(body.amount) || 0;
+      cashPaid = totalChargeable;
     } else if (body.paymentMode === 'CASH + UPI') {
       cashPaid = Number(body.cashAmount) || 0;
     }
@@ -277,7 +281,7 @@ export async function POST(req) {
     // If UPI is collected, automatically create a Credit (CR) entry in the bank/expense ledger for Axis Bank
     let upiPaid = 0;
     if (body.paymentMode === 'UPI') {
-      upiPaid = Number(body.amount) || 0;
+      upiPaid = totalChargeable;
     } else if (body.paymentMode === 'CASH + UPI') {
       upiPaid = Number(body.upiAmount) || 0;
     }

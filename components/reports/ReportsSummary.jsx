@@ -7,8 +7,15 @@ import { formatCurrency } from '../../lib/utils';
 export function ReportsSummary({ consignments = [] }) {
   const totalRecords = consignments.length;
   
-  // Calculate revenue
-  const totalRevenue = consignments.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+  // Calculate revenue (include cover charges via chargeableAmount)
+  const totalRevenue = consignments.reduce((sum, item) => {
+    const base = Number(item.amount) || 0;
+    const cover = Number(item.coverCharges) || 0;
+    const total = (item.chargeableAmount !== undefined && item.chargeableAmount !== null && Number(item.chargeableAmount) > 0)
+      ? Number(item.chargeableAmount)
+      : (base + cover);
+    return sum + total;
+  }, 0);
   
   // Count delivered
   const deliveredCount = consignments.filter(item => item.deliveryStatus === 'Delivered').length;

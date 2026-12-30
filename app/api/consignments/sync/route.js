@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 export const dynamic = 'force-dynamic';
 import { adminDb, adminAuth, admin } from '../../../../lib/firebase-admin';
-import { fetchLiveStatus } from '../../../../lib/tracking';
+import { fetchLiveStatus, isIndiaPost, mapTrackingStatusToDeliveryStatus, parseDeliveryDate } from '../../../../lib/tracking';
 import { invalidateStatsCache, getCachedRole, setCachedRole } from '../../../../lib/stats-cache';
 import { sendShipmentNotification } from '../../../../lib/notifications';
 
@@ -167,29 +167,31 @@ export async function GET(req) {
         continue;
       }
 
+      // Skip India Post consignments (no tracking or WhatsApp notifications)
+      if (isIndiaPost(data.courierPartner)) {
+        batch.update(doc.ref, { lastSyncedAt: admin.firestore.Timestamp.now() });
+        batchHasWrites = true;
+        skippedCount++;
+        details.push({
+          awb,
+          sno: data.sno,
+          result: 'skipped',
+          reason: 'India Post tracking & notifications disabled',
+        });
+        continue;
+      }
+
       // Small delay of 250ms between requests
       await delay(250);
 
       try {
-        const live = await fetchLiveStatus(awb);
+        const live = await fetchLiveStatus(awb, data.courierPartner || 'Franch Express');
         if (live) {
-          const apiStatus = live.statusTxt;
-          let mappedStatus = oldStatus;
-
-          // Map FranchExpress API status text to our internal deliveryStatus enum values
-          if (apiStatus === 'Delivered') {
-            mappedStatus = 'Delivered';
-          } else if (apiStatus === 'Out for Delivery') {
-            mappedStatus = 'Out of Delivery';
-          } else if (apiStatus === 'Reached Destination') {
-            mappedStatus = 'Reached Destination';
-          } else if (apiStatus.includes('Processed & Forwarded') || apiStatus.includes('Forwarded') || apiStatus.includes('Transit') || apiStatus.includes('In Transit')) {
-            mappedStatus = 'Transit';
-          } else if (apiStatus.includes('Holding') || apiStatus.includes('Hold')) {
-            mappedStatus = 'Holding at HUB';
-          } else if (apiStatus.includes('Return') || apiStatus.includes('Returned')) {
-            mappedStatus = 'Returned';
-          }
+          const mappedStatus = mapTrackingStatusToDeliveryStatus(
+            live.statusTxt,
+            live.statusType || '',
+            oldStatus
+          );
 
           if (mappedStatus !== oldStatus) {
             const updatePayload = {
@@ -199,33 +201,8 @@ export async function GET(req) {
 
             // If status is Delivered, set deliveredDate from live delv_dtm if possible
             if (mappedStatus === 'Delivered') {
-              if (live.delv_dtm) {
-                try {
-                  // Attempt parsing standard format: "DD-MM-YYYY hh:mm AM/PM"
-                  const parts = live.delv_dtm.match(/(\d+)-(\d+)-(\d+)\s+(\d+):(\d+)\s*(AM|PM)?/i);
-                  if (parts) {
-                    const day = parseInt(parts[1], 10);
-                    const month = parseInt(parts[2], 10) - 1;
-                    const year = parseInt(parts[3], 10);
-                    let hour = parseInt(parts[4], 10);
-                    const minute = parseInt(parts[5], 10);
-                    const ampm = parts[6];
-
-                    if (ampm) {
-                      if (ampm.toUpperCase() === 'PM' && hour < 12) hour += 12;
-                      if (ampm.toUpperCase() === 'AM' && hour === 12) hour = 0;
-                    }
-                    const delvDate = new Date(year, month, day, hour, minute);
-                    updatePayload.deliveredDate = admin.firestore.Timestamp.fromDate(delvDate);
-                  } else {
-                    updatePayload.deliveredDate = admin.firestore.Timestamp.fromDate(new Date(live.delv_dtm));
-                  }
-                } catch (pe) {
-                  updatePayload.deliveredDate = admin.firestore.Timestamp.now();
-                }
-              } else {
-                updatePayload.deliveredDate = admin.firestore.Timestamp.now();
-              }
+              const delvDate = parseDeliveryDate(live.rawDelvDtm || live.delv_dtm);
+              updatePayload.deliveredDate = admin.firestore.Timestamp.fromDate(delvDate);
             }
 
             batch.update(doc.ref, updatePayload);
@@ -241,6 +218,7 @@ export async function GET(req) {
                 consignorName: data.consignorName,
                 awb: awb,
                 status: mappedStatus,
+                courierPartner: data.courierPartner,
               });
             } catch (notifyErr) {
               console.error(`[Sync Notification Error] AWB ${awb}: ${notifyErr.message}`);

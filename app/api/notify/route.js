@@ -10,6 +10,7 @@ export async function POST(req) {
       consignorName,
       awbNumber,
       deliveryStatus,
+      courierPartner,
       // Legacy fields
       phone,
       name,
@@ -32,6 +33,7 @@ export async function POST(req) {
       consignorName,
       awb:    awbNumber,
       status: deliveryStatus,
+      courierPartner,
     });
 
     return NextResponse.json(result);
