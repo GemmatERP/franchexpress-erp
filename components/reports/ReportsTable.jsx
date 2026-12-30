@@ -60,7 +60,11 @@ export function ReportsTable({ consignments = [], onEdit, onDelete }) {
                   </td>
                   <td className="px-6 py-3.5 text-xs text-fe-dark font-sans whitespace-nowrap">{item.paymentMode}</td>
                   <td className="px-6 py-3.5 text-xs text-fe-dark font-mono text-right font-semibold">
-                    {formatCurrency(item.amount)}
+                    {formatCurrency(
+                      (item.chargeableAmount !== undefined && item.chargeableAmount !== null && Number(item.chargeableAmount) > 0)
+                        ? Number(item.chargeableAmount)
+                        : ((Number(item.amount) || 0) + (Number(item.coverCharges) || 0))
+                    )}
                   </td>
                   <td className="px-6 py-3.5 text-xs font-sans">
                     <Badge value={item.paidStatus} />

@@ -296,22 +296,25 @@ export function ConsignmentForm() {
       setIsDirty(false);
       toast(`Consignment ${savedDoc.sno} saved successfully`, 'success');
 
-      // Trigger WhatsApp booking notification via /api/notify
-      try {
-        await fetch('/api/notify', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            consignorPhone: savedDoc.consignorPhone,
-            consigneePhone: savedDoc.consigneePhone,
-            awbNumber: savedDoc.awbNumber,
-            consigneeName: savedDoc.consigneeName,
-            consignorName: savedDoc.consignorName,
-            deliveryStatus: 'Processing',
-          }),
-        });
-      } catch (_) {
-        // Notification failure is non-blocking
+      // Trigger WhatsApp booking notification via /api/notify (skip for India Post)
+      if (String(savedDoc.courierPartner || '').trim().toLowerCase() !== 'india post') {
+        try {
+          await fetch('/api/notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              consignorPhone: savedDoc.consignorPhone,
+              consigneePhone: savedDoc.consigneePhone,
+              awbNumber: savedDoc.awbNumber,
+              consigneeName: savedDoc.consigneeName,
+              consignorName: savedDoc.consignorName,
+              deliveryStatus: 'Processing',
+              courierPartner: savedDoc.courierPartner,
+            }),
+          });
+        } catch (_) {
+          // Notification failure is non-blocking
+        }
       }
 
       // Ask user: create another or go to dashboard

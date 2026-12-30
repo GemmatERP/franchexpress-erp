@@ -5,7 +5,7 @@ export function useTracking() {
   const [error, setError] = useState(null);
   const [trackingData, setTrackingData] = useState(null);
 
-  const track = useCallback(async (awbNumber) => {
+  const track = useCallback(async (awbNumber, courierPartner = '', consignmentId = '') => {
     if (!awbNumber) {
       setError('AWB number is required');
       return null;
@@ -21,7 +21,11 @@ export function useTracking() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ awb: awbNumber }),
+        body: JSON.stringify({
+          awb: awbNumber,
+          courierPartner: courierPartner || undefined,
+          consignmentId: consignmentId || undefined,
+        }),
       });
 
       if (!res.ok) {

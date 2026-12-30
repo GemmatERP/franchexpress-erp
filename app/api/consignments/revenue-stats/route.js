@@ -125,7 +125,7 @@ export async function GET(req) {
       .where('date', '>=', tsStart)
       .where('date', '<=', tsEnd)
       .orderBy('date', 'asc')
-      .select('date', 'amount', 'paymentMode', 'courierPartner', 'paidStatus', 'nature', 'awbNumber', 'consigneeName', 'consigneeCity', 'consignorName', 'sno', 'cashAmount', 'upiAmount')
+      .select('date', 'amount', 'coverCharges', 'chargeableAmount', 'paymentMode', 'courierPartner', 'paidStatus', 'nature', 'awbNumber', 'consigneeName', 'consigneeCity', 'consignorName', 'sno', 'cashAmount', 'upiAmount')
       .get();
 
     let totalRevenue = 0;
@@ -152,7 +152,11 @@ export async function GET(req) {
 
     snapshot.forEach((doc) => {
       const data = doc.data();
-      const amount = Number(data.amount) || 0;
+      const baseAmount = Number(data.amount) || 0;
+      const coverCharges = Number(data.coverCharges) || 0;
+      const amount = (data.chargeableAmount !== undefined && data.chargeableAmount !== null && Number(data.chargeableAmount) > 0)
+        ? Number(data.chargeableAmount)
+        : (baseAmount + coverCharges);
       totalRevenue += amount;
       totalConsignments += 1;
 
